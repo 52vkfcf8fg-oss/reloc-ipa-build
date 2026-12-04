@@ -7,7 +7,8 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-13
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -24,6 +25,9 @@ jobs:
 
       - name: Show toolchain
         run: |
+          if ls -d /Applications/Xcode_15*.app >/dev/null 2>&1; then
+            sudo xcode-select -s "$(ls -d /Applications/Xcode_15*.app | sort | tail -n 1)"
+          fi
           xcodebuild -version
           xcode-select -p
 
