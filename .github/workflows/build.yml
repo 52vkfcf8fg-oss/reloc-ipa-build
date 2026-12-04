@@ -7,8 +7,12 @@ on:
 
 jobs:
   build:
-    runs-on: macos-14
-    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ macos-13, macos-15 ]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -21,15 +25,12 @@ jobs:
           DIR=$(cd "$(dirname "$P")" && pwd)
           echo "PROJ_DIR=$DIR" >> $GITHUB_ENV
           echo "Project dir: $DIR"
-          ls -la "$DIR"
 
       - name: Show toolchain
         run: |
-          if ls -d /Applications/Xcode_15*.app >/dev/null 2>&1; then
-            sudo xcode-select -s "$(ls -d /Applications/Xcode_15*.app | sort | tail -n 1)"
-          fi
           xcodebuild -version
           xcode-select -p
+          uname -m
 
       - name: Install xcodegen (best effort)
         run: brew install xcodegen || true
@@ -56,7 +57,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            | tee build.log | tail -n 40
+            > build.log 2>&1 || (tail -n 80 build.log; exit 1)
+          tail -n 15 build.log
 
       - name: Package IPA
         run: |
@@ -71,7 +73,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Reloc-unsigned-ipa
+          name: Reloc-ipa-${{ matrix.os }}
           path: ${{ env.PROJ_DIR }}/build/Reloc.ipa
           if-no-files-found: error
 
@@ -79,6 +81,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: build-log
+          name: build-log-${{ matrix.os }}
           path: ${{ env.PROJ_DIR }}/build.log
           if-no-files-found: ignore
