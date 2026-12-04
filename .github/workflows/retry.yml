@@ -1,0 +1,55 @@
+name: Auto retry on runner shortage
+
+on:
+  workflow_run:
+    workflows: [ "Build Unsigned IPA" ]
+    types: [ completed ]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Re-run if no runner was ever acquired
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          CONC: ${{ github.event.workflow_run.conclusion }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+
+          token = os.environ["GH_TOKEN"]; repo = os.environ["REPO"]
+          run_id = os.environ["RUN_ID"]; conc = os.environ["CONC"]
+          attempt = int(os.environ["ATTEMPT"])
+
+          def api(path, method="GET"):
+              req = urllib.request.Request(f"https://api.github.com{path}", method=method)
+              req.add_header("Authorization", f"Bearer {token}")
+              req.add_header("Accept", "application/vnd.github+json")
+              req.add_header("User-Agent", "retry-bot")
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  body = r.read().decode()
+              return json.loads(body) if body.strip() else {}
+
+          if conc == "success":
+              print("build succeeded, nothing to do"); raise SystemExit(0)
+          if "cancelled" not in conc and "failure" not in conc:
+              print("conclusion", conc, "- skip"); raise SystemExit(0)
+          if attempt >= 8:
+              print("reached max attempts", attempt); raise SystemExit(0)
+
+          jobs = api(f"/repos/{repo}/actions/runs/{run_id}/jobs").get("jobs", [])
+          zero = [j for j in jobs if not j.get("steps") and j.get("conclusion") in ("cancelled", "failure")]
+          if not zero:
+              print("runner was acquired but build failed - not retrying")
+              raise SystemExit(0)
+
+          api(f"/repos/{repo}/actions/runs/{run_id}/rerun-failed-jobs", method="POST")
+          print("re-triggered run", run_id, "attempt", attempt + 1)
+          PY

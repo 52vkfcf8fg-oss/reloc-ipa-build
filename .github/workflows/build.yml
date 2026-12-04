@@ -7,11 +7,7 @@ on:
 
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ macos-13, macos-15 ]
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -73,7 +69,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Reloc-ipa-${{ matrix.os }}
+          name: Reloc-unsigned-ipa
           path: ${{ env.PROJ_DIR }}/build/Reloc.ipa
           if-no-files-found: error
 
@@ -81,6 +77,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: build-log-${{ matrix.os }}
+          name: build-log
           path: ${{ env.PROJ_DIR }}/build.log
           if-no-files-found: ignore
